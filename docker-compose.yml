@@ -1,11 +1,18 @@
 # Dos contenedores comunicados por una red interna de Docker:
 #   app -> Node.js + Express (puerto 3000 publicado al host)
 #   db  -> PostgreSQL 16 (sin puerto publicado: solo la app puede hablar con ella)
+# Las DOS imágenes se construyen desde este repositorio (app/Dockerfile y db/Dockerfile).
+# IMAGE_TAG y REVISION los define cada pipeline (Jenkins, GitHub Actions, Travis CI) para
+# etiquetar las imágenes con el número de build y el commit; en local quedan como "local".
 name: gestor-tareas
 
 services:
   db:
-    image: postgres:16-alpine
+    build:
+      context: ./db
+      args:
+        REVISION: ${REVISION:-local}
+    image: gestor-tareas-db:${IMAGE_TAG:-local}
     container_name: tareas-db
     restart: unless-stopped
     environment:
@@ -15,8 +22,7 @@ services:
       APP_DB_USER: ${APP_DB_USER:?Define APP_DB_USER en el archivo .env}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Define APP_DB_PASSWORD en el archivo .env}
     volumes:
-      - datos_postgres:/var/lib/postgresql/data      # persistencia de los datos
-      - ./db/init:/docker-entrypoint-initdb.d:ro     # esquema y usuario de la app (solo lectura)
+      - datos_postgres:/var/lib/postgresql/data      # persistencia de los datos (el esquema viene en la imagen)
     networks:
       - red_tareas
     healthcheck:
@@ -32,7 +38,9 @@ services:
   app:
     build:
       context: ./app
-    image: gestor-tareas-app:1.0.0
+      args:
+        REVISION: ${REVISION:-local}
+    image: gestor-tareas-app:${IMAGE_TAG:-local}
     container_name: tareas-app
     restart: unless-stopped
     environment:
