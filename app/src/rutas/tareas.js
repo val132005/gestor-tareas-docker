@@ -2,14 +2,26 @@
 const express = require('express');
 const pool = require('../db');
 const { validarId, validarNuevaTarea, validarActualizacion } = require('../validacion');
+const { resumenTareas } = require('../estadisticas');
 
 const router = express.Router();
 const COLUMNAS = 'id, titulo, descripcion, completada, creada_en, actualizada_en';
+const ORDEN = 'ORDER BY completada, creada_en DESC';
 
 router.get('/', async (_req, res, next) => {
   try {
-    const { rows } = await pool.query(`SELECT ${COLUMNAS} FROM tareas ORDER BY completada, creada_en DESC`);
+    const { rows } = await pool.query(`SELECT ${COLUMNAS} FROM tareas ${ORDEN}`);
     res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Va antes de /:id para que "resumen" no se interprete como un id.
+router.get('/resumen', async (_req, res, next) => {
+  try {
+    const { rows } = await pool.query(`SELECT titulo, completada FROM tareas ${ORDEN}`);
+    res.json(resumenTareas(rows));
   } catch (err) {
     next(err);
   }
