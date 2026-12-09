@@ -29,6 +29,10 @@ echo "== 4. La tarea se lee de vuelta por la API (db -> app)"
 curl -fsS "$URL/api/tareas/$ID"
 echo
 
+echo "== 4b. El resumen de avance se calcula con los datos de db (GET /api/tareas/resumen)"
+curl -fsS "$URL/api/tareas/resumen"
+echo
+
 echo "== 5. La tarea existe directamente en PostgreSQL (consulta dentro del contenedor db)"
 docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   -c "SELECT id, titulo, completada FROM tareas WHERE id = $ID;"

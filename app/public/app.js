@@ -67,10 +67,9 @@ function crearElemento(tarea) {
 
 async function cargarTareas() {
   try {
-    const tareas = await pedir('/api/tareas');
+    const [tareas, resumen] = await Promise.all([pedir('/api/tareas'), pedir('/api/tareas/resumen')]);
     lista.replaceChildren(...tareas.map(crearElemento));
-    const pendientes = tareas.filter((t) => !t.completada).length;
-    contador.textContent = `(${pendientes} pendientes de ${tareas.length})`;
+    contador.textContent = `(${resumen.pendientes} pendientes de ${resumen.total} · ${resumen.porcentaje} % completado)`;
     if (tareas.length === 0) {
       const vacia = document.createElement('li');
       vacia.className = 'vacia';

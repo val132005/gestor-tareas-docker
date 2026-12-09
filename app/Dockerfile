@@ -6,8 +6,10 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 # Etapa 2: imagen final, liviana y sin herramientas de compilación
 FROM node:20-alpine
+ARG REVISION=local
 LABEL org.opencontainers.image.title="gestor-tareas-app" \
-      org.opencontainers.image.description="API y frontend del gestor de tareas"
+      org.opencontainers.image.description="API y frontend del gestor de tareas" \
+      org.opencontainers.image.revision="$REVISION"
 ENV NODE_ENV=production \
     PORT=3000
 WORKDIR /app

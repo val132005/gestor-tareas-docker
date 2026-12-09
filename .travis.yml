@@ -1,0 +1,56 @@
+# Travis CI (Entrega 3): las mismas verificaciones que Jenkins y GitHub Actions, en los servidores de Travis.
+# Etapa 1: pruebas unitarias con cobertura. Etapa 2: imágenes app y db, contenedores y comunicación.
+# No usa secretos: las contraseñas de PostgreSQL se generan al azar en cada build.
+os: linux
+dist: jammy
+
+# Se construyen los push a main y los pull requests
+branches:
+  only:
+    - main
+
+env:
+  global:
+    - COMPOSE_VERSION=v2.29.7
+
+jobs:
+  include:
+    - stage: pruebas
+      name: "Pruebas unitarias y cobertura (Node.js 20)"
+      language: node_js
+      node_js: "20"
+      cache:
+        directories:
+          - $HOME/.npm
+      before_install: cd app
+      install: npm ci
+      script:
+        - npm audit --omit=dev --audit-level=high
+        - npm run test:coverage
+
+    - stage: contenedores
+      name: "Imágenes app y db, contenedores y comunicación"
+      language: shell
+      services:
+        - docker
+      before_install:
+        # Docker Compose v2 como plugin del cliente Docker de la máquina de Travis
+        - mkdir -p "$HOME/.docker/cli-plugins"
+        - curl -fsSL "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-x86_64" -o "$HOME/.docker/cli-plugins/docker-compose"
+        - chmod +x "$HOME/.docker/cli-plugins/docker-compose"
+        - docker version --format 'Docker {{.Server.Version}}' && docker compose version
+      install:
+        - cp .env.example .env
+        - sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
+        - sed -i "s/^APP_DB_PASSWORD=.*/APP_DB_PASSWORD=$(openssl rand -hex 16)/" .env
+        - export IMAGE_TAG="travis-${TRAVIS_BUILD_NUMBER}" REVISION="$TRAVIS_COMMIT"
+      script:
+        - docker compose config --quiet
+        - docker compose build --pull
+        - docker image ls --filter "reference=gestor-tareas-*:$IMAGE_TAG"
+        - docker compose up -d --no-build --wait --wait-timeout 120
+        - docker compose ps
+        - docker network inspect red_tareas --format '{{range .Containers}}{{.Name}} {{.IPv4Address}} {{end}}'
+        - bash scripts/prueba-comunicacion.sh
+      after_failure: docker compose logs
+      after_script: docker compose down -v

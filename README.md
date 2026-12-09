@@ -1,6 +1,9 @@
-# Gestor de tareas — Integración Continua (Entrega 1: Docker · Entrega 2: Jenkins)
+# Gestor de tareas — Integración Continua (Entrega 1: Docker · Entrega 2: Jenkins · Entrega 3: Travis CI y CodeShip)
 
 ![CI](https://github.com/val132005/gestor-tareas-docker/actions/workflows/ci.yml/badge.svg)
+[![Travis CI](https://app.travis-ci.com/val132005/gestor-tareas-docker.svg?branch=main)](https://app.travis-ci.com/github/val132005/gestor-tareas-docker)
+
+Historial de cambios por entrega: [`CHANGELOG.md`](CHANGELOG.md).
 
 Proyecto del módulo **Énfasis Profesional I (Integración Continua)** — Politécnico Grancolombiano.
 
@@ -10,7 +13,7 @@ Docker que se comunican entre sí**:
 | Contenedor   | Servicio | Tecnología                 | Puerto                              |
 |--------------|----------|----------------------------|-------------------------------------|
 | `tareas-app` | `app`    | Node.js 20 + Express       | `3000` publicado en el equipo       |
-| `tareas-db`  | `db`     | PostgreSQL 16 (alpine)     | `5432` **solo dentro de la red**    |
+| `tareas-db`  | `db`     | PostgreSQL 16 (alpine), imagen propia `db/Dockerfile` | `5432` **solo dentro de la red** |
 
 Ambos se conectan a la red `red_tareas`. La app encuentra a la base de datos por el **nombre del servicio**
 (`DB_HOST=db`), que Docker resuelve con su DNS interno. Los datos se guardan en el volumen `datos_postgres`.
@@ -29,7 +32,7 @@ Ambos se conectan a la red `red_tareas`. La app encuentra a la base de datos por
 git clone https://github.com/val132005/gestor-tareas-docker.git
 cd gestor-tareas-docker
 cp .env.example .env            # luego escribe las contraseñas dentro de .env (van vacías)
-docker compose up -d --build    # construye la imagen de la app y levanta los 2 contenedores
+docker compose up -d --build    # construye las imágenes app y db y levanta los 2 contenedores
 docker compose ps               # ambos deben aparecer como (healthy)
 ```
 
@@ -45,7 +48,7 @@ El script hace lo siguiente:
 1. Consulta `GET /health`: la app ejecuta una consulta en PostgreSQL y devuelve la hora, la base y el usuario.
 2. Desde el contenedor `app` resuelve el nombre `db` en la red interna.
 3. Crea una tarea por la API.
-4. La lee de vuelta por la API.
+4. La lee de vuelta por la API y consulta el resumen `GET /api/tareas/resumen`.
 5. Comprueba que existe directamente en PostgreSQL, consultando dentro del contenedor `db`.
 6. Borra la tarea de prueba.
 
@@ -55,6 +58,7 @@ El script hace lo siguiente:
 |----------|--------------------|------------------------------------------------|
 | `GET`    | `/health`          | Estado de la app y de la conexión con la BD    |
 | `GET`    | `/api/tareas`      | Lista todas las tareas                         |
+| `GET`    | `/api/tareas/resumen` | Total, completadas, pendientes, % de avance y siguiente tarea |
 | `GET`    | `/api/tareas/:id`  | Obtiene una tarea                              |
 | `POST`   | `/api/tareas`      | Crea una tarea `{ "titulo", "descripcion" }`   |
 | `PUT`    | `/api/tareas/:id`  | Actualiza `titulo`, `descripcion`, `completada`|
@@ -76,8 +80,8 @@ El script hace lo siguiente:
 
 El workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta en cada `push` a `main` y en cada pull request:
 
-1. **Pruebas unitarias:** `npm ci`, `npm audit` y `npm test` con Node 20.
-2. **Integración con Docker:** crea un `.env` con contraseñas aleatorias, valida el compose, levanta los contenedores con `--wait`, ejecuta `scripts/prueba-comunicacion.sh` y apaga todo con `docker compose down -v`.
+1. **Pruebas unitarias y cobertura:** `npm ci`, `npm audit` y `npm run test:coverage` con Node 20; publica el resumen de cobertura y el reporte `lcov` como artefacto (y lo envía a Codecov si existe el secreto `CODECOV_TOKEN`).
+2. **Integración con Docker:** crea un `.env` con contraseñas aleatorias, valida el compose, construye las imágenes `app` y `db` etiquetadas `gha-<run>`, levanta los contenedores con `--wait`, ejecuta `scripts/prueba-comunicacion.sh` y apaga todo con `docker compose down -v`.
 
 ## Integración continua con Jenkins (Entrega 2)
 
@@ -90,8 +94,17 @@ docker compose up -d --build     # Jenkins en http://localhost:8081
 ```
 
 Etapas: verificar secretos → pruebas unitarias en `node:20-alpine` → `.env` desde credenciales de Jenkins →
-validar compose → construir imagen → levantar `app` y `db` → `docker network inspect red_tareas` →
+validar compose → construir las imágenes `app` y `db` etiquetadas `b<build>-<commit>` → levantar `app` y `db` → `docker network inspect red_tareas` →
 `scripts/prueba-comunicacion.sh` → apagar y limpiar. GitHub Actions sigue activo en paralelo.
+
+## Entrega 3: Travis CI, CodeShip y cobertura
+
+- **Travis CI** ([`.travis.yml`](.travis.yml)): etapa *pruebas* (auditoría y cobertura con Node 20) y etapa
+  *contenedores* (imágenes `app` y `db` etiquetadas `travis-<build>`, `--wait`, red y prueba de comunicación).
+  Se activa entrando a <https://app.travis-ci.com> con la cuenta de GitHub y habilitando este repositorio.
+- **CodeShip Pro** ([`codeship-services.yml`](codeship-services.yml), [`codeship-steps.yml`](codeship-steps.yml)):
+  diseño de la integración. CloudBees retiró CodeShip en enero de 2026, así que no se puede activar.
+- **Cobertura:** `npm run test:coverage` (en `app/`) genera `coverage/lcov.info` en los tres pipelines.
 
 ## Comandos útiles
 
@@ -112,13 +125,17 @@ docker compose down -v             # detener y BORRAR los datos
 │   ├── public/             # frontend (HTML, CSS, JS)
 │   ├── src/                # API, conexión a la BD y validaciones
 │   └── test/               # pruebas unitarias (node:test)
-├── db/init/                # contenedor 2: scripts de inicio de PostgreSQL
+├── db/                     # contenedor 2: Dockerfile propio de PostgreSQL
+│   └── init/               # esquema y usuario de la app (van dentro de la imagen)
 ├── jenkins/                # Entrega 2: Jenkins en contenedores
 │   ├── Dockerfile          # Jenkins LTS + cliente Docker + plugins
 │   ├── plugins.txt
 │   ├── casc/jenkins.yaml   # Configuration as Code: usuario, credencial y job
 │   └── docker-compose.yml  # jenkins + docker:dind
 ├── Jenkinsfile             # pipeline de Jenkins
+├── .travis.yml             # pipeline de Travis CI (Entrega 3)
+├── codeship-*.yml          # diseño CodeShip Pro (Entrega 3)
+├── CHANGELOG.md            # historial de cambios
 ├── scripts/prueba-comunicacion.sh
 ├── docs/arquitectura.png
 ├── docker-compose.yml

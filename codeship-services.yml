@@ -1,0 +1,33 @@
+# CloudBees CodeShip Pro — servicios del pipeline (formato compatible con docker-compose).
+# IMPORTANTE: CloudBees retiró CodeShip en enero de 2026 (https://docs.cloudbees.com/docs/cloudbees-common/latest/cloudbees-codeship-eol/).
+# Este archivo documenta cómo se integra el proyecto con CodeShip Pro y sirve de base para migrar a
+# CloudBees Unify; no puede ejecutarse en la plataforma porque ya no admite proyectos.
+pruebas:
+  image: node:20-alpine
+  working_dir: /app
+  volumes:
+    - ./app:/app
+
+db:
+  build:
+    context: ./db
+  image: gestor-tareas-db
+  # Las contraseñas llegarían cifradas con «jet encrypt» y la clave AES del proyecto (nunca en texto plano)
+  encrypted_env_file: codeship.env.encrypted
+
+app:
+  build:
+    context: ./app
+  image: gestor-tareas-app
+  encrypted_env_file: codeship.env.encrypted
+  environment:
+    PORT: 3000
+    DB_HOST: db
+    DB_PORT: 5432
+  depends_on:
+    - db
+
+verificador:
+  image: curlimages/curl:8.10.1
+  depends_on:
+    - app

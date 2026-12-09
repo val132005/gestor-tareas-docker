@@ -12,6 +12,8 @@ docs/Informe_Entrega1.docx
 docs/Informe_Entrega1.pdf
 docs/Informe_Entrega2.docx
 docs/Informe_Entrega2.pdf
+docs/Informe_Entrega3.docx
+docs/Informe_Entrega3.pdf
 docs/~$*
 
 # Sistema operativo y editores
@@ -19,3 +21,6 @@ docs/~$*
 Thumbs.db
 .vscode/
 .idea/
+
+# Reporte de cobertura (se genera en cada pipeline)
+coverage/
