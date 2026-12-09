@@ -1,0 +1,9 @@
+# CloudBees CodeShip Pro — pasos del pipeline (retirado por CloudBees en enero de 2026; ver codeship-services.yml).
+- name: pruebas-unitarias-y-cobertura
+  service: pruebas
+  command: sh -c "npm ci && npm audit --omit=dev --audit-level=high && npm run test:coverage"
+
+- name: comunicacion-app-db
+  service: verificador
+  # Espera a que la app responda /health (lo que implica que llegó a PostgreSQL) y consulta el resumen
+  command: sh -c "for i in $(seq 1 30); do curl -fsS http://app:3000/health && curl -fsS http://app:3000/api/tareas/resumen && exit 0; sleep 2; done; exit 1"

@@ -12,11 +12,13 @@ permissions:
 
 jobs:
   pruebas-unitarias:
-    name: Pruebas unitarias (Node.js)
+    name: Pruebas unitarias y cobertura (Node.js)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
+    env:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     steps:
       - name: Descargar el código
         uses: actions/checkout@v7
@@ -34,13 +36,43 @@ jobs:
       - name: Auditoría de dependencias (vulnerabilidades altas)
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Ejecutar pruebas
-        run: npm test
+      - name: Ejecutar pruebas con cobertura
+        run: |
+          set -o pipefail
+          npm run test:coverage | tee salida-pruebas.txt
+
+      - name: Publicar el resumen de cobertura en la ejecución
+        run: |
+          {
+            echo "### Cobertura de las pruebas (node --test --experimental-test-coverage)"
+            echo '```'
+            sed -n '/start of coverage report/,/end of coverage report/p' salida-pruebas.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar el reporte lcov como artefacto
+        uses: actions/upload-artifact@v7
+        with:
+          name: cobertura-lcov
+          path: app/coverage/lcov.info
+
+      # Opcional: se activa cuando el repositorio tiene el secreto CODECOV_TOKEN (cuenta en codecov.io)
+      - name: Enviar la cobertura a Codecov
+        if: env.CODECOV_TOKEN != ''
+        uses: codecov/codecov-action@v7
+        with:
+          files: app/coverage/lcov.info
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
 
   integracion-docker:
-    name: Contenedores y comunicación app <-> db
+    name: Imágenes app y db, contenedores y comunicación
     needs: pruebas-unitarias
     runs-on: ubuntu-latest
+    env:
+      # Mismo criterio que Jenkins: cada ejecución etiqueta sus imágenes con su número y su commit
+      IMAGE_TAG: gha-${{ github.run_number }}
+      REVISION: ${{ github.sha }}
     steps:
       - name: Descargar el código
         uses: actions/checkout@v7
@@ -54,11 +86,18 @@ jobs:
       - name: Validar docker-compose.yml
         run: docker compose config --quiet
 
-      - name: Construir imágenes y levantar contenedores
-        run: docker compose up -d --build --wait --wait-timeout 120
+      - name: Construir las imágenes de los dos servicios (app y db)
+        run: |
+          docker compose build --pull
+          docker image ls --filter "reference=gestor-tareas-*:$IMAGE_TAG"
 
-      - name: Estado de los contenedores
-        run: docker compose ps
+      - name: Levantar contenedores
+        run: docker compose up -d --no-build --wait --wait-timeout 120
+
+      - name: Estado de los contenedores y red
+        run: |
+          docker compose ps
+          docker network inspect red_tareas --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
 
       - name: Prueba de comunicación entre contenedores
         run: bash scripts/prueba-comunicacion.sh
